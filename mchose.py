@@ -81,7 +81,7 @@ class Model:
 
 MODELS = {m[1][0]: Model(*m) for m in _MODELS}
 KNOWN_PIDS = {pid for m in MODELS.values() for pid in m.pids}
-FALLBACK = Model("MCHOSE (modèle inconnu)", (0,), (1000,), 1.0, 26000)
+FALLBACK = Model("MCHOSE (unknown model)", (0,), (1000,), 1.0, 26000)
 
 RATES = {
     1000: (125, 500, 1000),
@@ -378,7 +378,7 @@ class Mouse:
             if p and len(p) >= 63 and any(p[:63]):
                 return Config(p)
             time.sleep(0.15 * (attempt + 1))
-        raise MchoseError("la souris ne renvoie pas sa configuration (en veille ? bouge-la)")
+        raise MchoseError("mouse is not returning its configuration (asleep? Move it)")
 
     def receiver_pid(self) -> int | None:
         """USB PID of the 2.4 GHz receiver, which picks the rate list; None on cable."""
@@ -403,7 +403,7 @@ class Mouse:
                 continue
             if check(last):
                 return last
-        raise MchoseError(f"la souris n'a pas pris le changement ({what})")
+        raise MchoseError(f"mouse did not apply the change ({what})")
 
     def _backup_once(self, cfg: Config):
         path = STATE_DIR / "config-original.bin"
@@ -417,10 +417,10 @@ class Mouse:
         cfg = self.read_config()
         self._backup_once(cfg)
         if len(dpis) != 6 or not 1 <= count <= 6 or not 0 <= stage < count:
-            raise MchoseError("il faut 6 paliers, 1 à 6 actifs, et un palier actif parmi eux")
+            raise MchoseError("provide 6 stages, enable 1 to 6 of them, and select an enabled stage")
         for d in dpis:
             if not DPI_MIN <= d <= self.model.dpi_max:
-                raise MchoseError(f"DPI hors limites ({DPI_MIN}-{self.model.dpi_max}) : {d}")
+                raise MchoseError(f"DPI out of range ({DPI_MIN}-{self.model.dpi_max}): {d}")
         body = [0x40, stage, stage, 0]
         for d in dpis:
             body += [d & 0xFF, d >> 8]
@@ -438,7 +438,7 @@ class Mouse:
         not the firmware applies the field."""
         rates = self.rates()
         if hz not in rates:
-            raise MchoseError(f"taux non supporté sur ce lien : {hz} (choix : {', '.join(map(str, rates))})")
+            raise MchoseError(f"unsupported polling rate for this connection: {hz} (choices: {', '.join(map(str, rates))})")
         idx = rates.index(hz)
         w = self.status.wireless if self.status else True
         cfg = self.read_config()
@@ -462,11 +462,11 @@ class Mouse:
                     and (angle is None or c.angle_snap == angle)
                     and (motion is None or c.motion_sync == motion)
                     and (mode is None or c.mode == mode))
-        return self._confirm(ok, "capteur")
+        return self._confirm(ok, "sensor")
 
     def set_lod(self, code: int) -> Config:
         if code not in self.model.lods:
-            raise MchoseError("LOD non supporté : " + ", ".join(f"{LOD_MM[c]:g}" for c in self.model.lods))
+            raise MchoseError("unsupported LOD: " + ", ".join(f"{LOD_MM[c]:g}" for c in self.model.lods))
         return self._sensor(lod=code)
 
     def set_flags(self, ripple=None, angle=None, motion=None) -> Config:
@@ -474,12 +474,12 @@ class Mouse:
 
     def set_mode(self, mode: int) -> Config:
         if mode not in MODES:
-            raise MchoseError("mode : performance, gaming ou extreme")
+            raise MchoseError("mode: performance, gaming or extreme")
         return self._sensor(mode=mode)
 
     def set_debounce(self, ms: int) -> Config:
         if not 0 <= ms <= DEBOUNCE_MAX:
-            raise MchoseError(f"debounce entre 0 et {DEBOUNCE_MAX} ms")
+            raise MchoseError(f"debounce must be between 0 and {DEBOUNCE_MAX} ms")
         self._backup_once(self.read_config())
         self.send(SHORT, [0x43, ms])
         return self._confirm(lambda c: c.debounce == ms, "debounce")
@@ -487,19 +487,19 @@ class Mouse:
     def set_sleep(self, minutes: int) -> Config:
         """0x11 0x0A (enabled, minutes); 0 means never."""
         if not 0 <= minutes <= SLEEP_MAX:
-            raise MchoseError(f"veille entre 1 et {SLEEP_MAX} min, ou 0 pour jamais")
+            raise MchoseError(f"sleep must be between 1 and {SLEEP_MAX} min, or 0 for never")
         self._backup_once(self.read_config())
         self.send(SHORT, [0x0A, 1 if minutes else 0, minutes])
-        return self._confirm(lambda c: c.sleep == minutes, "veille")
+        return self._confirm(lambda c: c.sleep == minutes, "sleep")
 
     def restore(self, body: bytes) -> Config:
         """0x12 0x57, the whole block. Byte 3 belongs to the mouse, so it is not compared."""
         if len(body) != 63:
-            raise MchoseError("une sauvegarde fait 63 octets")
+            raise MchoseError("a backup must contain 63 bytes")
         self.send(LONG, [0x57, *body])
         want = bytes(body)
         return self._confirm(lambda c: bytes(c.b[:3]) + bytes(c.b[4:]) == want[:3] + want[4:],
-                             "restauration")
+                             "restore")
 
 
 class MchoseError(Exception):
@@ -510,7 +510,7 @@ def open_mouse(need_answer: bool = True) -> Mouse:
     """The first config node whose mouse answers. Returned unopened."""
     nodes = find_nodes()
     if not nodes:
-        raise MchoseError("aucune souris MCHOSE trouvée (dongle branché ? règle udev ?)")
+        raise MchoseError("no MCHOSE mouse found (receiver connected? udev rule installed?)")
     errors = []
     for node in nodes:
         m = Mouse(node)
@@ -518,12 +518,12 @@ def open_mouse(need_answer: bool = True) -> Mouse:
             with m:
                 if m.read_status() or not need_answer:
                     return m
-            errors.append(f"{node.path}: pas de réponse")
+            errors.append(f"{node.path}: no response")
         except PermissionError:
-            errors.append(f"{node.path}: accès refusé (règle udev manquante pour {node.vid:04x}:{node.pid:04x})")
+            errors.append(f"{node.path}: access denied (missing udev rule for {node.vid:04x}:{node.pid:04x})")
         except OSError as e:
             errors.append(f"{node.path}: {e}")
-    raise MchoseError("la souris ne répond pas (en veille ? bouge-la)\n  " + "\n  ".join(errors))
+    raise MchoseError("mouse is not responding (asleep? Move it)\n  " + "\n  ".join(errors))
 
 
 def battery() -> dict:
@@ -551,7 +551,7 @@ def measure_rate(node: Node, seconds: float = 3.0, wait: float = 15.0) -> float 
     """Passive: listen to the pointer's own reports and time them. Needs movement."""
     path = motion_node(node)
     if not path:
-        raise MchoseError("interface de mouvement introuvable")
+        raise MchoseError("mouse motion interface not found")
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     stamps = []
     try:
@@ -584,21 +584,21 @@ def _on_off(v: str) -> bool:
         return True
     if v in ("off", "0", "non", "no", "false"):
         return False
-    raise argparse.ArgumentTypeError("on ou off")
+    raise argparse.ArgumentTypeError("on or off")
 
 
 def _lod_code(v: str) -> int:
     for code, mm in LOD_MM.items():
         if abs(float(v.replace(",", ".")) - mm) < 0.01:
             return code
-    raise argparse.ArgumentTypeError("0.7, 1 ou 2")
+    raise argparse.ArgumentTypeError("0.7, 1 or 2")
 
 
 def _mode(v: str) -> int:
     for k, name in MODES.items():
         if v.lower() in (name, str(k)):
             return k
-    raise argparse.ArgumentTypeError("performance, gaming ou extreme")
+    raise argparse.ArgumentTypeError("performance, gaming or extreme")
 
 
 def describe(m: Mouse, cfg: Config) -> dict:
@@ -633,60 +633,60 @@ def describe(m: Mouse, cfg: Config) -> dict:
 
 
 def _print_config(d: dict):
-    on = lambda v: "oui" if v else "non"  # noqa: E731
+    on = lambda v: "yes" if v else "no"  # noqa: E731
     act = d["active_stage"]
     stages = "  ".join((f"[{v}]" if i == act else str(v)) if i < d["stages"] else f"({v})"
                        for i, v in enumerate(d["dpi"]))
     print(f"{d['model']}  ·  firmware {d['firmware']}  ·  {d['link']}")
     if d["battery"] is not None:
-        print(f"Batterie        {d['battery']} %{' (en charge)' if d['charging'] else ''}")
+        print(f"Battery         {d['battery']} %{' (charging)' if d['charging'] else ''}")
     print(f"DPI             {stages}")
-    print(f"                {d['stages']} palier(s) actif(s), palier courant {act + 1}"
-          "   [] = courant, () = désactivé")
-    print(f"Polling         {d['rate']} Hz   (choix : {', '.join(map(str, d['rates']))})")
+    print(f"                {d['stages']} active stage(s), current stage {act + 1}"
+          "   [] = current, () = disabled")
+    print(f"Polling         {d['rate']} Hz   (choices: {', '.join(map(str, d['rates']))})")
     print(f"LOD             {d['lod_mm']:g} mm")
     print(f"Mode            {d['mode']}")
     print(f"Ripple control  {on(d['ripple'])}")
     print(f"Angle snapping  {on(d['angle_snap'])}")
     print(f"Motion sync     {on(d['motion_sync'])}")
     print(f"Debounce        {d['debounce_ms']} ms")
-    print(f"Veille          {'jamais' if not d['sleep_min'] else str(d['sleep_min']) + ' min'}")
+    print(f"Sleep           {'never' if not d['sleep_min'] else str(d['sleep_min']) + ' min'}")
 
 
 def main(argv=None):
     global _debug
-    ap = argparse.ArgumentParser(prog="mchose", description="MCHOSE A7 V2 Ultra : batterie et réglages")
-    ap.add_argument("--debug", action="store_true", help="affiche chaque trame envoyée et reçue")
+    ap = argparse.ArgumentParser(prog="mchose", description="MCHOSE: battery and settings")
+    ap.add_argument("--debug", action="store_true", help="show every frame sent and received")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("battery", help="niveau de batterie")
+    p = sub.add_parser("battery", help="battery level")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("show", help="toute la configuration")
+    p = sub.add_parser("show", help="all settings")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("dpi", help="DPI du palier courant, ou tous les paliers")
-    p.add_argument("value", nargs="?", type=int, help="nouvelle valeur du palier courant")
-    p.add_argument("--stages", help="liste de 1 à 6 valeurs, ex. 400,800,1600")
-    p.add_argument("--active", type=int, help="palier courant (1-6)")
-    p = sub.add_parser("stage", help="changer de palier courant (1-6)")
+    p = sub.add_parser("dpi", help="DPI of the current stage, or all stages")
+    p.add_argument("value", nargs="?", type=int, help="new value for the current stage")
+    p.add_argument("--stages", help="list of 1 to 6 values, e.g. 400,800,1600")
+    p.add_argument("--active", type=int, help="current stage (1-6)")
+    p = sub.add_parser("stage", help="change the current stage (1-6)")
     p.add_argument("n", type=int)
-    p = sub.add_parser("rate", help="polling rate en Hz")
+    p = sub.add_parser("rate", help="polling rate in Hz")
     p.add_argument("hz", type=int)
-    p = sub.add_parser("lod", help="lift-off distance : 0.7, 1 ou 2 (mm)")
+    p = sub.add_parser("lod", help="lift-off distance: 0.7, 1 or 2 (mm)")
     p.add_argument("mm", type=_lod_code)
-    p = sub.add_parser("mode", help="performance, gaming ou extreme")
+    p = sub.add_parser("mode", help="performance, gaming or extreme")
     p.add_argument("mode", type=_mode)
     for name, help_ in (("ripple", "ripple control"), ("angle", "angle snapping"),
                         ("motion-sync", "motion sync")):
         p = sub.add_parser(name, help=f"{help_} on/off")
         p.add_argument("state", type=_on_off)
-    p = sub.add_parser("debounce", help=f"anti-rebond des clics, 0-{DEBOUNCE_MAX} ms")
+    p = sub.add_parser("debounce", help=f"click debounce, 0-{DEBOUNCE_MAX} ms")
     p.add_argument("ms", type=int)
-    p = sub.add_parser("sleep", help=f"mise en veille en minutes (1-{SLEEP_MAX}, 0 = jamais)")
+    p = sub.add_parser("sleep", help=f"sleep timeout in minutes (1-{SLEEP_MAX}, 0 = never)")
     p.add_argument("minutes", type=int)
-    p = sub.add_parser("backup", help="sauvegarder la configuration dans un fichier")
+    p = sub.add_parser("backup", help="save settings to a file")
     p.add_argument("file", nargs="?")
-    p = sub.add_parser("restore", help="restaurer une sauvegarde")
+    p = sub.add_parser("restore", help="restore a backup")
     p.add_argument("file")
-    p = sub.add_parser("measure", help="mesurer le polling réel (bouge la souris)")
+    p = sub.add_parser("measure", help="measure the actual polling rate (move the mouse)")
     p.add_argument("--seconds", type=float, default=3.0)
     a = ap.parse_args(argv)
     _debug = a.debug
@@ -696,18 +696,18 @@ def main(argv=None):
         if a.json:
             print(json.dumps(b))
         elif b["ok"]:
-            print(f"{b['name']} : {b['battery']} %{' (en charge)' if b['charging'] else ''}  [{b['link']}]")
+            print(f"{b['name']}: {b['battery']} %{' (charging)' if b['charging'] else ''}  [{b['link']}]")
         else:
-            print({"asleep": "souris en veille (bouge-la)", "no-device": "aucune souris trouvée"}
+            print({"asleep": "mouse is asleep (move it)", "no-device": "no mouse found"}
                   .get(b["error"], b["error"]))
         return 0 if b["ok"] else 1
 
     try:
         m = open_mouse(need_answer=a.cmd != "measure")
         if a.cmd == "measure":
-            print("Bouge la souris en continu...", flush=True)
+            print("Keep moving the mouse...", flush=True)
             hz = measure_rate(m.node, a.seconds)
-            print(f"~{hz:.0f} Hz mesurés" if hz else "pas assez de mouvement capté")
+            print(f"~{hz:.0f} Hz measured" if hz else "not enough movement detected")
             return 0 if hz else 1
         with m:
             m.read_status()
@@ -722,7 +722,7 @@ def main(argv=None):
                 if a.stages:
                     vals = [int(x) for x in a.stages.replace(" ", "").split(",") if x]
                     if not 1 <= len(vals) <= 6:
-                        raise MchoseError("de 1 à 6 valeurs")
+                        raise MchoseError("1 to 6 values")
                     dpis = vals + dpis[len(vals):]
                     count = len(vals)
                     stage = min(stage, count - 1)
@@ -731,7 +731,7 @@ def main(argv=None):
                 if a.value is not None:
                     dpis[stage] = a.value
                 if not (a.stages or a.value is not None or a.active is not None):
-                    print(f"{dpis[stage]} DPI (palier {stage + 1}/{count})")
+                    print(f"{dpis[stage]} DPI (stage {stage + 1}/{count})")
                     return 0
                 cfg = m.set_dpi(dpis, stage, count)
             elif a.cmd == "stage":
@@ -758,14 +758,14 @@ def main(argv=None):
                 path = Path(a.file or STATE_DIR / time.strftime("config-%Y%m%d-%H%M%S.bin"))
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(bytes(cfg.b))
-                print(f"sauvegardé dans {path}")
+                print(f"saved to {path}")
                 return 0
             elif a.cmd == "restore":
                 cfg = m.restore(Path(a.file).read_bytes())
             _print_config(describe(m, cfg))
             return 0
     except MchoseError as e:
-        print(f"erreur : {e}", file=sys.stderr)
+        print(f"error: {e}", file=sys.stderr)
         return 1
 
 

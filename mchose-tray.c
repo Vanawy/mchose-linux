@@ -194,7 +194,7 @@ static void read_battery(Reading *r)
                 r->ok = TRUE;
                 r->level = p[9];
                 r->charging = p[10] != 0;
-                static const char *links[] = {"câble", "2.4G", "bluetooth"};
+                static const char *links[] = {"cable", "2.4G", "bluetooth"};
                 g_strlcpy(r->link, (p[8] & 7) < 3 ? links[p[8] & 7] : "?", sizeof r->link);
                 g_strlcpy(r->name, nodes[i].name, sizeof r->name);
             }
@@ -283,15 +283,15 @@ static char *tooltip_text(void)
 {
     if (!S.known) {
         if (!strcmp(S.error, "no-device"))
-            return g_strdup("Souris introuvable (dongle débranché ?)");
+            return g_strdup("Mouse not found (receiver unplugged?)");
         if (!strcmp(S.error, "permission"))
-            return g_strdup("Accès refusé au périphérique (règle udev manquante)");
-        return g_strdup("La souris dort : bouge-la pour lire sa batterie");
+            return g_strdup("Device access denied (missing udev rule)");
+        return g_strdup("Mouse is asleep: move it to read the battery level");
     }
     char when[16];
     strftime(when, sizeof when, "%H:%M", localtime(&S.updated));
-    return g_strdup_printf("Batterie : %d %%%s\n%s · lu à %s%s", S.level, S.charging ? " · en charge" : "",
-                           S.link, when, S.awake ? "" : "\n(en veille, dernière valeur connue)");
+    return g_strdup_printf("Battery: %d %%%s\n%s · read at %s%s", S.level, S.charging ? " · charging" : "",
+                           S.link, when, S.awake ? "" : "\n(asleep, last known reading)");
 }
 
 static void emit(const char *path, const char *iface, const char *signal, GVariant *params)
@@ -344,8 +344,8 @@ static void maybe_warn(void)
     for (int limit = CRITICAL; limit <= LOW; limit += LOW - CRITICAL) {
         if (S.level <= limit && limit < S.warned) {
             S.warned = limit;
-            g_autofree char *summary = g_strdup_printf("Batterie faible : %d %%", S.level);
-            g_autofree char *body = g_strdup_printf("%s : pense à la recharger.", S.name);
+            g_autofree char *summary = g_strdup_printf("Low battery: %d %%", S.level);
+            g_autofree char *body = g_strdup_printf("%s : please recharge the mouse.", S.name);
             notify(summary, body);
             return;
         }
@@ -443,7 +443,7 @@ static GVariant *sni_get(GDBusConnection *c, const char *sender, const char *pat
     if (!strcmp(prop, "Id"))
         return g_variant_new_string("mchose-battery");
     if (!strcmp(prop, "Title")) {
-        g_autofree char *t = g_strdup_printf("%s - batterie", S.name);
+        g_autofree char *t = g_strdup_printf("%s - battery", S.name);
         return g_variant_new_string(t);
     }
     if (!strcmp(prop, "Status"))
@@ -509,9 +509,9 @@ static GVariant *item_props(int id)
     g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
     switch (id) {
     case ITEM_LEVEL: {
-        g_autofree char *label = S.known ? g_strdup_printf("Batterie : %d %%%s", S.level,
-                                                           S.charging ? " (en charge)" : "")
-                                         : g_strdup("Batterie : ?");
+        g_autofree char *label = S.known ? g_strdup_printf("Battery: %d %%%s", S.level,
+                                                           S.charging ? " (charging)" : "")
+                                         : g_strdup("Battery: ?");
         g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string(label));
         g_variant_builder_add(&b, "{sv}", "enabled", g_variant_new_boolean(FALSE));
         break;
@@ -521,15 +521,15 @@ static GVariant *item_props(int id)
         g_variant_builder_add(&b, "{sv}", "type", g_variant_new_string("separator"));
         break;
     case ITEM_SETTINGS:
-        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Réglages de la souris…"));
+        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Mouse settings…"));
         g_variant_builder_add(&b, "{sv}", "icon-name", g_variant_new_string("configure"));
         break;
     case ITEM_REFRESH:
-        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Actualiser maintenant"));
+        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Refresh now"));
         g_variant_builder_add(&b, "{sv}", "icon-name", g_variant_new_string("view-refresh"));
         break;
     case ITEM_QUIT:
-        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Quitter"));
+        g_variant_builder_add(&b, "{sv}", "label", g_variant_new_string("Quit"));
         g_variant_builder_add(&b, "{sv}", "icon-name", g_variant_new_string("application-exit"));
         break;
     case 0:
@@ -638,9 +638,9 @@ int main(int argc, char **argv)
 {
     gint interval = 60;
     GOptionEntry entries[] = {
-        {"interval", 'i', 0, G_OPTION_ARG_INT, &interval, "secondes entre deux lectures (défaut 60)", "S"},
+        {"interval", 'i', 0, G_OPTION_ARG_INT, &interval, "seconds between readings (default 60)", "S"},
         {NULL}};
-    g_autoptr(GOptionContext) ctx = g_option_context_new("- batterie de la souris MCHOSE dans la zone de notification");
+    g_autoptr(GOptionContext) ctx = g_option_context_new("- MCHOSE mouse battery in the system tray");
     g_option_context_add_main_entries(ctx, entries, NULL);
     g_autoptr(GError) err = NULL;
     if (!g_option_context_parse(ctx, &argc, &argv, &err)) {
@@ -651,7 +651,7 @@ int main(int argc, char **argv)
 
     S.bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, &err);
     if (!S.bus) {
-        g_printerr("bus de session : %s\n", err->message);
+        g_printerr("session bus: %s\n", err->message);
         return 1;
     }
     g_snprintf(S.bus_name, sizeof S.bus_name, "org.kde.StatusNotifierItem-%d-1", getpid());

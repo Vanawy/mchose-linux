@@ -23,9 +23,9 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import mchose  # noqa: E402
 
 MODE_HINTS = {
-    1: "Bureau et jeu léger, meilleure autonomie",
-    2: "Jeu rapide, consommation un peu plus élevée",
-    3: "Moteur ≥ 20K, autonomie nettement réduite",
+    1: "Desktop and light gaming, longer battery life",
+    2: "Fast-paced gaming, slightly higher power use",
+    3: "Sensor engine ≥ 20K, much shorter battery life",
 }
 
 
@@ -61,7 +61,7 @@ class Worker:
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Souris MCHOSE", default_width=460, default_height=760)
+        super().__init__(application=app, title="MCHOSE Mouse", default_width=460, default_height=760)
         self.worker = Worker()
         self.state: dict | None = None
         self._loading = False
@@ -71,19 +71,19 @@ class Window(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        self.title = Adw.WindowTitle(title="Souris MCHOSE", subtitle="lecture…")
+        self.title = Adw.WindowTitle(title="MCHOSE Mouse", subtitle="Reading…")
         header.set_title_widget(self.title)
         self.spinner = Adw.Spinner(visible=False)
-        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Relire la souris")
+        refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh mouse")
         refresh.connect("clicked", lambda *_: self.refresh())
         header.pack_start(refresh)
         header.pack_end(self.spinner)
         view.add_top_bar(header)
 
         self.stack = Gtk.Stack()
-        self.asleep = Adw.StatusPage(icon_name="input-mouse-symbolic", title="La souris ne répond pas",
-                                     description="Elle dort sans doute : bouge-la, puis réessaie.")
-        retry = Gtk.Button(label="Réessayer", halign=Gtk.Align.CENTER, css_classes=["pill", "suggested-action"])
+        self.asleep = Adw.StatusPage(icon_name="input-mouse-symbolic", title="Mouse is not responding",
+                                     description="It may be asleep. Move the mouse, then try again.")
+        retry = Gtk.Button(label="Try again", halign=Gtk.Align.CENTER, css_classes=["pill", "suggested-action"])
         retry.connect("clicked", lambda *_: self.refresh())
         self.asleep.set_child(retry)
         self.stack.add_named(self.asleep, "asleep")
@@ -98,8 +98,8 @@ class Window(Adw.ApplicationWindow):
     def _build_page(self):
         page = Adw.PreferencesPage()
 
-        g = Adw.PreferencesGroup(title="Batterie")
-        row = Adw.ActionRow(title="Niveau")
+        g = Adw.PreferencesGroup(title="Battery")
+        row = Adw.ActionRow(title="Level")
         self.level_bar = Gtk.LevelBar(min_value=0, max_value=100, valign=Gtk.Align.CENTER, width_request=140)
         self.level_bar.add_offset_value("low", 20)
         self.level_bar.add_offset_value("high", 50)
@@ -109,15 +109,15 @@ class Window(Adw.ApplicationWindow):
         g.add(row)
         page.add(g)
 
-        g = Adw.PreferencesGroup(title="DPI", description="Le palier coché est celui utilisé maintenant.")
+        g = Adw.PreferencesGroup(title="DPI", description="The selected stage is currently in use.")
         self.count_row = Adw.SpinRow.new_with_range(1, 6, 1)
-        self.count_row.set_title("Paliers actifs")
-        self.count_row.set_subtitle("Ceux que le bouton DPI fait défiler")
+        self.count_row.set_title("Active stages")
+        self.count_row.set_subtitle("Stages cycled through by the DPI button")
         self.count_row.connect("notify::value", self._dpi_edited)
         g.add(self.count_row)
         self.stage_checks, self.dpi_spins, self.stage_rows = [], [], []
         for i in range(6):
-            row = Adw.ActionRow(title=f"Palier {i + 1}")
+            row = Adw.ActionRow(title=f"Stage {i + 1}")
             check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
             if self.stage_checks:
                 check.set_group(self.stage_checks[0])
@@ -133,14 +133,14 @@ class Window(Adw.ApplicationWindow):
             self.stage_checks.append(check)
             self.dpi_spins.append(spin)
             self.stage_rows.append(row)
-        self.dpi_apply = Gtk.Button(label="Appliquer les DPI", sensitive=False, margin_top=12,
+        self.dpi_apply = Gtk.Button(label="Apply DPI", sensitive=False, margin_top=12,
                                     halign=Gtk.Align.END, css_classes=["suggested-action"])
         self.dpi_apply.connect("clicked", self._apply_dpi)
         g.add(self.dpi_apply)
         page.add(g)
 
-        g = Adw.PreferencesGroup(title="Capteur")
-        self.rate_row = Adw.ComboRow(title="Polling rate", subtitle="Pour le lien actuel")
+        g = Adw.PreferencesGroup(title="Sensor")
+        self.rate_row = Adw.ComboRow(title="Polling rate", subtitle="For the current connection")
         self.rate_row.connect("notify::selected", self._rate_changed)
         g.add(self.rate_row)
         self.mode_row = Adw.ComboRow(title="Mode", model=Gtk.StringList.new(list(mchose.MODE_LABELS.values())))
@@ -150,37 +150,37 @@ class Window(Adw.ApplicationWindow):
         self.lod_row.connect("notify::selected", self._lod_changed)
         g.add(self.lod_row)
         self.flag_rows = {}
-        for key, title, sub in (("ripple", "Ripple control", "Lissage : à éviter en jeu"),
-                                ("angle", "Angle snapping", "Redresse les lignes"),
-                                ("motion", "Motion sync", "Synchronise capteur et polling (≈ +1 ms)")):
+        for key, title, sub in (("ripple", "Ripple control", "Smoothing: avoid for gaming"),
+                                ("angle", "Angle snapping", "Straightens lines"),
+                                ("motion", "Motion sync", "Synchronizes sensor and polling (about +1 ms)")):
             row = Adw.SwitchRow(title=title, subtitle=sub)
             row.connect("notify::active", self._flag_changed, key)
             g.add(row)
             self.flag_rows[key] = row
         page.add(g)
 
-        g = Adw.PreferencesGroup(title="Clics et veille")
+        g = Adw.PreferencesGroup(title="Clicks and sleep")
         self.debounce_row = Adw.SpinRow.new_with_range(0, mchose.DEBOUNCE_MAX, 1)
-        self.debounce_row.set_title("Anti-rebond (ms)")
-        self.debounce_row.set_subtitle("Plus haut si un clic se double")
+        self.debounce_row.set_title("Debounce (ms)")
+        self.debounce_row.set_subtitle("Increase if clicks register twice")
         self.debounce_row.connect("notify::value", self._spin_changed, "debounce")
         g.add(self.debounce_row)
         self.sleep_row = Adw.SpinRow.new_with_range(0, mchose.SLEEP_MAX, 1)
-        self.sleep_row.set_title("Veille (minutes)")
-        self.sleep_row.set_subtitle("0 = jamais (vide la batterie)")
+        self.sleep_row.set_title("Sleep (minutes)")
+        self.sleep_row.set_subtitle("0 = never (drains the battery)")
         self.sleep_row.connect("notify::value", self._spin_changed, "sleep")
         g.add(self.sleep_row)
         page.add(g)
 
-        g = Adw.PreferencesGroup(title="Sauvegarde")
-        row = Adw.ActionRow(title="Configuration d'origine",
-                            subtitle="Copiée automatiquement avant la toute première modification")
-        btn = Gtk.Button(label="Restaurer", valign=Gtk.Align.CENTER)
+        g = Adw.PreferencesGroup(title="Backup")
+        row = Adw.ActionRow(title="Original configuration",
+                            subtitle="Saved automatically before the first change")
+        btn = Gtk.Button(label="Restore", valign=Gtk.Align.CENTER)
         btn.connect("clicked", self._restore_original)
         row.add_suffix(btn)
         g.add(row)
-        row = Adw.ActionRow(title="Sauvegarder l'état actuel", subtitle=str(mchose.STATE_DIR))
-        btn = Gtk.Button(label="Sauvegarder", valign=Gtk.Align.CENTER)
+        row = Adw.ActionRow(title="Back up current settings", subtitle=str(mchose.STATE_DIR))
+        btn = Gtk.Button(label="Back up", valign=Gtk.Align.CENTER)
         btn.connect("clicked", self._backup)
         row.add_suffix(btn)
         g.add(row)
@@ -220,7 +220,7 @@ class Window(Adw.ApplicationWindow):
         self._loading = True
         try:
             self.stack.set_visible_child_name("settings")
-            charge = " · en charge" if d["charging"] else ""
+            charge = " · charging" if d["charging"] else ""
             self.title.set_title(d["model"])
             self.title.set_subtitle(f"firmware {d['firmware']} · {d['link']}{charge}")
             self.level_bar.set_value(d["battery"] or 0)
@@ -269,15 +269,15 @@ class Window(Adw.ApplicationWindow):
         count = int(self.count_row.get_value())
         stage = next(i for i, c in enumerate(self.stage_checks) if c.get_active())
         if stage >= count:
-            self.toasts.add_toast(Adw.Toast(title="Le palier coché doit faire partie des paliers actifs"))
+            self.toasts.add_toast(Adw.Toast(title="The selected stage must be one of the active stages"))
             return
-        self.run(lambda m: m.set_dpi(dpis, stage, count), "DPI appliqués")
+        self.run(lambda m: m.set_dpi(dpis, stage, count), "DPI applied")
 
     def _rate_changed(self, row, _):
         if self._loading or not self.state:
             return
         hz = self.state["rates"][row.get_selected()]
-        self.run(lambda m: m.set_rate(hz), f"Polling : {hz} Hz")
+        self.run(lambda m: m.set_rate(hz), f"Polling: {hz} Hz")
 
     def _mode_changed(self, row, _):
         if self._loading:
@@ -290,13 +290,13 @@ class Window(Adw.ApplicationWindow):
             return
         mm = self.state["lods_mm"][row.get_selected()]
         code = next(c for c, v in mchose.LOD_MM.items() if v == mm)
-        self.run(lambda m: m.set_lod(code), f"LOD : {mm:g} mm")
+        self.run(lambda m: m.set_lod(code), f"LOD: {mm:g} mm")
 
     def _flag_changed(self, row, _, key):
         if self._loading:
             return
         on = row.get_active()
-        self.run(lambda m: m.set_flags(**{key: on}), f"{row.get_title()} : {'activé' if on else 'désactivé'}")
+        self.run(lambda m: m.set_flags(**{key: on}), f"{row.get_title()}: {'enabled' if on else 'disabled'}")
 
     def _spin_changed(self, row, _, key):
         """Spin rows fire on every step; wait until the value settles."""
@@ -310,9 +310,9 @@ class Window(Adw.ApplicationWindow):
         self._pending.pop(key, None)
         v = int(row.get_value())
         if key == "debounce":
-            self.run(lambda m: m.set_debounce(v), f"Anti-rebond : {v} ms")
+            self.run(lambda m: m.set_debounce(v), f"Debounce: {v} ms")
         else:
-            self.run(lambda m: m.set_sleep(v), "Veille : " + (f"{v} min" if v else "jamais"))
+            self.run(lambda m: m.set_sleep(v), "Sleep: " + (f"{v} min" if v else "never"))
         return False
 
     def _backup(self, *_):
@@ -323,24 +323,24 @@ class Window(Adw.ApplicationWindow):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes(cfg.b))
             return cfg
-        self.run(op, f"Sauvegardé : {path.name}")
+        self.run(op, f"Saved: {path.name}")
 
     def _restore_original(self, *_):
         path = mchose.STATE_DIR / "config-original.bin"
         if not path.exists():
-            self.toasts.add_toast(Adw.Toast(title="Aucune modification faite pour l'instant, rien à restaurer"))
+            self.toasts.add_toast(Adw.Toast(title="No changes have been made yet; nothing to restore"))
             return
-        dialog = Adw.AlertDialog(heading="Restaurer la configuration d'origine ?",
-                                 body="DPI, polling, capteur, boutons, veille : tout revient à l'état "
-                                      "d'avant la première modification.")
-        dialog.add_response("cancel", "Annuler")
-        dialog.add_response("restore", "Restaurer")
+        dialog = Adw.AlertDialog(heading="Restore original configuration?",
+                                 body="DPI, polling, sensor, buttons and sleep will return to their settings "
+                                      "before the first change.")
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("restore", "Restore")
         dialog.set_response_appearance("restore", Adw.ResponseAppearance.DESTRUCTIVE)
 
         def answered(d, response):
             if response == "restore":
                 body = path.read_bytes()
-                self.run(lambda m: m.restore(body), "Configuration d'origine restaurée")
+                self.run(lambda m: m.restore(body), "Original configuration restored")
         dialog.connect("response", answered)
         dialog.present(self)
 

@@ -11,7 +11,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     pkill -x mchose-tray 2>/dev/null || true
     rm -f "$bin/mchose" "$bin/mchose-gui" "$bin/mchose-tray" \
           "$apps/mchose.desktop" "$autostart/mchose-tray.desktop"
-    echo "Désinstallé (les sauvegardes restent dans ~/.local/state/mchose)."
+    echo "Uninstalled (backups remain in ~/.local/state/mchose)."
     exit 0
 fi
 
@@ -27,19 +27,19 @@ ln -sf "$here/mchose-tray" "$bin/mchose-tray"
 cat > "$apps/mchose.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Souris MCHOSE
-Comment=DPI, polling rate, LOD et batterie de la souris MCHOSE
+Name=MCHOSE Mouse
+Comment=DPI, polling rate, LOD and battery for the MCHOSE mouse
 Exec=python3 $here/mchose-gui.py
 Icon=input-mouse
 Categories=Settings;HardwareSettings;
-Keywords=mouse;souris;dpi;mchose;
+Keywords=mouse;dpi;mchose;
 EOF
 
 cat > "$autostart/mchose-tray.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Batterie souris MCHOSE
-Comment=Niveau de batterie de la souris dans la zone de notification
+Name=MCHOSE Mouse Battery
+Comment=Mouse battery level in the system tray
 Exec=$here/mchose-tray
 Icon=input-mouse
 X-KDE-autostart-after=panel
@@ -47,8 +47,8 @@ EOF
 
 pkill -x mchose-tray 2>/dev/null || true
 nohup "$here/mchose-tray" >/dev/null 2>&1 &
-echo "Installé. Le tray est lancé et démarrera avec la session."
+echo "Installed. The tray is running and will start at login."
 case ":$PATH:" in
     *":$bin:"*) ;;
-    *) echo "Note : $bin n'est pas dans le PATH (fish : fish_add_path ~/.local/bin)." ;;
+    *) echo "Note: $bin is not in PATH (fish : fish_add_path ~/.local/bin)." ;;
 esac
